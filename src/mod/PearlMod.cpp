@@ -6,9 +6,9 @@
 //    (lazily hooked when a listener exists). screenView()/uiRenderContext()
 //    are LL-implemented accessors (UIRenderEvent.cpp) -> link via
 //    LeviLamina.lib.
-//  * Shape-fit (fetchCollisionShapesAndBlocks) is compiled in only with
-//    PEARL_ENABLE_SHAPE_FIT=1 (xmake option shape_fit, default off): it is
-//    not game-validated, so release builds keep the full-cell hit face.
+//  * Shape-fit (fetchCollisionShapesAndBlocks) is compiled in with
+//    PEARL_ENABLE_SHAPE_FIT=1 (xmake option shape_fit, default on; disable
+//    with --shape_fit=n). Failures fall back to the full-cell hit face.
 //  * ItemStackBase::getTypeName() returns Item::getSerializedName(), i.e. the
 //    namespaced id ("minecraft:ender_pearl") — confirmed in the SDK sources
 //    (mc/world/item/ItemStackBase.cpp). The core matcher also tolerates bare
@@ -999,14 +999,37 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         // path from the current camera frame so the line stays anchored to the
         // crosshair; the collision marker/face is kept only while the tick
         // prediction still agrees with the current aim.
-        pearl::Vec3 const renderDir = frame.forward.normalized();
         bool const firstPerson = (frame.pos - preview->eye).length() <= 2.0;
-        pearl::Vec3 const renderStart = firstPerson ? frame.pos : preview->eye;
+        // In third person the camera can orbit independently of the player's
+        // view vector, so only a first-person render ray may re-aim the path.
+        pearl::Vec3 const renderDir = firstPerson ? frame.forward.normalized() : preview->simDir.normalized();
+        pearl::Vec3 renderAnchorBase = firstPerson ? frame.pos : preview->eye;
+        if (showPearl) {
+            // Pearls spawn from anchor=origin (feet). In first person shift the
+            // render camera by the tick-state eye-to-feet offset to recover the
+            // corresponding render-space feet; third person uses the tick feet.
+            if (firstPerson) {
+                pearl::Vec3 const eyeOffset{
+                    preview->eye.x - preview->anchor.x,
+                    preview->eye.y - preview->anchor.y,
+                    preview->eye.z - preview->anchor.z,
+                };
+                renderAnchorBase = pearl::Vec3{
+                    frame.pos.x - eyeOffset.x,
+                    frame.pos.y - eyeOffset.y,
+                    frame.pos.z - eyeOffset.z,
+                };
+            } else {
+                renderAnchorBase = preview->anchor;
+            }
+        }
         // Arrow and trident launches carry the projectile offset (0, -0.1, 0);
         // compare against that same expected launch point so an intentional
         // spawn offset does not look like a misaligned first-person camera.
         double const launchOffsetY = (isArrow || isTrident) ? -0.1 : 0.0;
-        pearl::Vec3 const expectedRenderStart{renderStart.x, renderStart.y + launchOffsetY, renderStart.z};
+        pearl::Vec3 const expectedRenderStart{
+            renderAnchorBase.x, renderAnchorBase.y + launchOffsetY, renderAnchorBase.z
+        };
         bool const tickPathAligned = pearl::renderAimAligned(
             preview->simStart, preview->simDir, expectedRenderStart, renderDir, firstPerson,
             pearl::kRenderAimPathMinDot, pearl::kRenderAimPathMaxLateral
@@ -1018,7 +1041,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
             if (preview->sim.hit && std::isfinite(preview->sim.hitTicks) && preview->sim.hitTicks > 0.0) {
                 cap = std::max(1, static_cast<int>(std::ceil(preview->sim.hitTicks)));
             }
-            liveSim = pearl::simulateAimPreview(kind, preview->usedTicks, renderStart, renderDir, cap);
+            liveSim = pearl::simulateAimPreview(kind, preview->usedTicks, renderAnchorBase, renderDir, cap);
             if (liveSim.points.size() >= 2) simPtr = &liveSim;
         }
         auto const& pathSim = *simPtr;
@@ -1172,8 +1195,8 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
                     // full-cell quad drawn before, never to a shifted marker.
                     // Virtual const call on the existing BlockSource (same as
                     // clip: no new import); guarded so query failures keep the
-                    // old behaviour. Compiled in only with
-                    // PEARL_ENABLE_SHAPE_FIT=1 (not game-validated); release
+                    // old behaviour. Compiled in with PEARL_ENABLE_SHAPE_FIT=1
+                    // (xmake option shape_fit, default on); --shape_fit=n
                     // builds keep the full-cell span.
                     double loU = static_cast<double>(cell[u]), hiU = loU + 1.0;
                     double loV = static_cast<double>(cell[v]), hiV = loV + 1.0;

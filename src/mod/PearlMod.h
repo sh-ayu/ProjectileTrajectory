@@ -114,6 +114,7 @@ private:
     long long mCameraTime = 0;
     struct Preview {
         pearl::Vec3 eye, forward; // tick-state player eye / view direction
+        pearl::Vec3 anchor{};     // tick-state player feet position (pearl origin anchor)
         pearl::Vec3 simStart{}, simDir{}; // actual tick-sim origin / direction
         std::vector<pearl::ShapeBox> boxes;
         pearl::ProjectileKind kind = pearl::ProjectileKind::Pearl;

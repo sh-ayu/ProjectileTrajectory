@@ -11,7 +11,7 @@ ProjectileTrajectory is a client-side LeviLamina mod for Minecraft Bedrock (Wind
 
 Everything runs locally on the client. The mod sends no packets, does not write gameplay state, and never auto-throws or auto-shoots. Only main-hand items are considered; the off-hand is ignored.
 
-> **Verification status (v1.0.0):** the Windows release DLL builds with the xmake package route and the unit tests pass: `pearl_tests` 365 passed / 0 failed, `overlay_budget_tests` 18 passed / 0 failed, and `settings_tests` passed. Windows in-game smoke checks were reported by the user: the ModMenuBE options, the ender-pearl trajectory/ETA overlay, and the trident trajectory and hit-face marker were observed on 1.26.60.05. **The full checklist below (bow values, all config edge cases, multiplayer, third person, etc.) is not fully verified yet**, and the trident physics constants are taken from the official bedrock-samples behavior pack rather than measured in-game. See the checklist below.
+> **Verification status (v1.0.0):** the Windows release DLL builds with the xmake package route and the unit tests pass: `pearl_tests` 368 passed / 0 failed, `overlay_budget_tests` 18 passed / 0 failed, and `settings_tests` passed. Windows in-game smoke checks were reported by the user: the ModMenuBE options, the ender-pearl trajectory/ETA overlay, and the trident trajectory and hit-face marker were observed on 1.26.60.05. **The full checklist below (bow values, all config edge cases, multiplayer, third person, etc.) is not fully verified yet**, and the trident physics constants are taken from the official bedrock-samples behavior pack rather than measured in-game. Accuracy fixes after the first smoke check (pearl origin anchor, partial-block face fit enabled by default, third-person aim reuse) are built and unit-tested; their in-game confirmation is pending. See the checklist below.
 >
 > An experimental Android port is in `android/` (see [Android (experimental)](#android-experimental)). It is **not** part of the Windows v1.0.0 release and has not been run on a device.
 
@@ -25,7 +25,7 @@ Everything runs locally on the client. The mod sends no packets, does not write 
 | Trident trajectory | Shown while holding a trident in the main hand: predicted thrown-trident arc with the same hit-face highlight. (Bedrock thrown_trident research values: power 4, gravity 0.10, drag 0.99; unverified in game.) |
 | Pearl ETA badges (`pearlTime`) | A teal aimed preview ETA appears when holding a pearl and aiming at a block hit; amber countdown rows appear for up to 4 local-player thrown pearls still in flight in the same dimension. Values use 5x7 pixel glyphs in seconds with 2 decimals (`1.35s`, capped at `99.99s`), stacked just below-right of the crosshair. Countdowns continue after switching to another hotbar slot. |
 | No key toggles | The old in-game settings panel and F6/F7/F8 hotkeys were removed. All control is through the config file and optional ModMenuBE. |
-| Optional ModMenuBE | A bundled `modmenu.json` exposes the four settings in ModMenuBE when that mod is installed. ProjectileTrajectory works without it. |
+| Optional ModMenuBE | A bundled `modmenu.json` exposes the five settings in ModMenuBE when that mod is installed. ProjectileTrajectory works without it. |
 
 ## Visibility rules
 
@@ -106,7 +106,7 @@ xmake run settings_tests
 ```
 
 - The standard build uses the `levilamina 26.60.14` (client) and `rapidjson 2025.02.05` xmake packages; no local SDK checkout or import library is required.
-- `--shape_fit=y` compiles an experimental partial-block collision-shape query for the hit face. It is **off by default and not game-validated**; release builds use the full-cell hit-face span.
+- `--shape_fit` enables the partial-block collision-shape query for the hit face and is **on by default**; pass `--shape_fit=n` to build with full-cell hit-face spans. Query failures still fall back to the full-cell span. Validation on slabs, stairs and fences in game is still pending.
 - The tests are LeviLamina-free (`pearl_tests`, `overlay_budget_tests`) or only need rapidjson (`settings_tests`).
 
 ### Windows package scripts
@@ -133,10 +133,10 @@ Vanilla 1.26.60 values from research (gravity 0.025, power 1.5, inertia/liquid i
 | Initial speed | 1.5 blocks/tick along the view vector |
 | Air drag | 1.0 (none) |
 | Integration order | `pos += vel; vel.y -= gravity` per tick |
-| Start | Player eye position, no forward offset |
+| Start | Player feet position (`anchor=origin`, the entity JSON schema default), no offset |
 | Max ticks / range | 300 ticks / 1024 blocks / stops below Y=-128 (no marker) |
 
-Deliberate simplifications: thrower movement velocity is not added (sprint-jump throws land ahead of the marker); entity hits are ignored (only block hits stop the simulation); the pearl radius (0.125) is not modeled (center ray); water does not slow the prediction. Treat the overlay as an estimate.
+Deliberate simplifications: thrower movement velocity is not added (a user side-by-side test of standing vs sprint-jump throws did not show a measurable difference); entity hits are ignored (only block hits stop the simulation); the pearl radius (0.125) is not modeled (center ray); water does not slow the prediction. Treat the overlay as an estimate.
 
 ### Trident
 
@@ -173,8 +173,8 @@ Uncertainty that is explicitly **not** claimed as fact: the charge curve and 0.1
 
 ## Rendering approach and thread model
 
-- **Game tick (`ClientLevelTickEvent`, 20 Hz)** reads the main-hand item, bow draw state, player eye/view, camera snapshot, item entities, and performs all `BlockSource::clip` collision queries for both the aimed preview and tracked in-flight pearls. The result is published as an immutable shared snapshot.
-- **UI event (`AfterUIRenderEvent`)** only reads the snapshot, projects points with our own pinhole math, and draws with `fillRectangle`; it does not query blocks or entity lists. When the current render camera has turned away from the tick snapshot (mouse movement), it rebuilds only the unobstructed air path from the current camera ray so the line stays anchored to the crosshair; the blue hit-face marker stays on the latest tick prediction instead of disappearing while the mouse moves, and updates on the next tick.
+- **Game tick (`ClientLevelTickEvent`, 20 Hz)** reads the main-hand item, bow draw state, player eye/view/feet, camera snapshot, item entities, and performs all `BlockSource::clip` collision queries for both the aimed preview and tracked in-flight pearls. The result is published as an immutable shared snapshot.
+- **UI event (`AfterUIRenderEvent`)** only reads the snapshot, projects points with our own pinhole math, and draws with `fillRectangle`; it does not query blocks or entity lists. When the current first-person render camera has turned away from the tick snapshot (mouse movement), it rebuilds only the unobstructed air path from the current camera ray so the line stays anchored to the crosshair (pearls use the render-space feet anchor). In third person the path keeps the tick aim direction instead of being re-aimed by the orbiting camera. The blue hit-face marker stays on the latest tick prediction instead of disappearing while the mouse moves, and updates on the next tick.
 - All shapes are axis-aligned `fillRectangle` calls: path width tapers with depth (`kLineWorldHalf = 0.021`, clamped to 0.5-1.2 UI units), black line alpha 0.40, hit-face fill blue alpha 0.30 (up to 120 scan strips), face edge blue alpha 0.95 (up to 400 rects); path budget is 500 rects, so a frame is bounded at 1,020 rectangles.
 - Camera position/direction prefer the same-frame `LevelRendererPlayer` world-render capture (`setupCamera` / `$renderEntityEffects`), otherwise the legacy LRP camera fields or eye/view fallback; vertical FOV is the live `LevelRendererPlayer::getFov(1.0, true)` scalar when valid in [3, 170] degrees, else the user's `FieldOfView` option (fallback 60 degrees).
 - The overlay is drawn after the UI without depth testing, so the hit face shows through terrain in front of it; the highlight is the hit face only, never a full cube, to avoid spilling onto neighbouring blocks.
@@ -187,19 +187,19 @@ Uncertainty that is explicitly **not** claimed as fact: the charge curve and 0.1
 2. `hud_screen` name: if a pack/server renames the HUD view, the overlay stays hidden (fail-safe, never misdrawn).
 3. Vertical FOV is the live `getFov(1.0, true)` scalar when finite within [3, 170] degrees, else the `FieldOfView` option; if the live read fails silently in-game, dots shift relative to the true path (the marker block is still predicted from `clip`).
 4. Screen mapping uses `getFullClippingRectangle()` as the UI coordinate space (origin offset applied at draw); GUI scale/aspect behavior is unconfirmed in-game.
-5. Pearl throws start exactly at the player eye (no hand offset); thrower movement velocity, entity collisions, water slowdown, and pearl radius are deliberately not modeled. Arrows start at eye + (0, -0.1, 0) and model water slowdown; enchantments, entities, arrow radius, and movement velocity are not modeled. In multiplayer servers that do not sync projectile owner IDs, in-flight tracking uses a recent-hold + spawn-near-eye + view-direction fallback that can be approximate.
+5. Pearl throws start at the player feet (`anchor=origin` from the official entity JSON default), with no hand offset; thrower movement velocity, entity collisions, water slowdown, and pearl radius are deliberately not modeled. Arrows start at eye + (0, -0.1, 0) and model water slowdown; enchantments, entities, arrow radius, and movement velocity are not modeled. In multiplayer servers that do not sync projectile owner IDs, in-flight tracking uses a recent-hold + spawn-near-eye + view-direction fallback that can be approximate.
 6. Bow draw duration comes from `PlayerItemInUse::getUsedDuration`; a live misbehavior would make the arrow charge (and whole arc) wrong. Any read failure hides the bow overlay. Trident values (power 4, gravity 0.10, drag 0.99, offset -0.1) are research values from the Bedrock entity JSON and are not verified in-game; Bedrock trident charge (half-charge minimum) is not modeled.
 7. Start-of-flight point handling skips behind-camera/near-plane prefixes, splits runs at gaps without bridging, and drops near-plane blow-up segments rather than spraying; fully-behind paths fall back to the legacy frame.
 8. The engine projection matrix is deliberately unused (layout/NDC conventions unverified); camera roll is not represented by the fallback world-up basis, so a fast camera move can lag the overlay by up to one frame.
 9. `BlockSource::clip` maxDistance semantics and unloaded-chunk behavior are unverified; a non-Tile result continues the flight without a marker (never fabricated), which may under-predict through unloaded terrain.
 10. Rect budgets cap the per-frame draw count (1,020); when a pass hits its budget, steps get coarser (continuous but slightly more stair-stepped). Real frame time has not been profiled in-game.
-11. `--shape_fit=y` is experimental and off for release; the default full-cell face does not shrink to stairs/slabs/fences.
+11. Partial-block face fit (`shape_fit`) is enabled by default; failures fall back to the full-cell face. Validation on stairs/slabs/fences in game is pending, and `--shape_fit=n` restores full-cell spans.
 
 ## In-game validation checklist
 
 1. [ ] Hold a pearl in the main hand, aim at open sky: thin black arc, no blue face highlight; readable over sky, clouds, snow, sand, grass, caves, night.
 2. [ ] Aim at floor/wall/slab/edge: translucent blue tint and thin edge on exactly one hit face, texture visible through it, nothing spilling onto neighbours.
-3. [ ] Throw a pearl: actual landing matches the marker within about 1 block (note distance/angle; sprint-jump/entity/water differences are expected).
+3. [ ] Throw a pearl: actual landing matches the marker within about 1 block (note distance/angle; a sprint-jump difference was not reproduced in an earlier user test; entity/water differences are still expected).
 4. [ ] Throw straight up: arc rises, peaks, falls; no marker if it does not hit a block, and the arc is not cut off mid-air.
 5. [ ] Switch hotbar slot / empty hand: overlay hides; in-flight ETA rows keep counting down until impact.
 6. [ ] Open inventory / pause / chat with a pearl in hand: overlay hides.
@@ -213,7 +213,7 @@ Uncertainty that is explicitly **not** claimed as fact: the charge curve and 0.1
 14. [ ] Config auto-reload: edit `config/config.json` while running; `enabled=false` hides everything within ~0.5 s; `pearl=false` hides pearl path/face/ETA while bow/trident still work; `pearlTime=false` hides ETA badges only; `bow=false` hides bow only; `trident=false` hides trident only. No restart, no error spam.
 15. [ ] Invalid config safety: malformed JSON or `"enabled": "yes"` keeps previous settings, does not crash, and does not rewrite the file; valid JSON restores reload.
 16. [ ] Legacy config migration: older partial config with `openKey` gets missing keys appended as `true`, backup `config.json.pre-v1.bak` appears once, unknown keys and `openKey` remain ignored.
-17. [ ] ModMenuBE: four toggles appear under "Projectile Trajectory"; editing a toggle saves to config and applies within ~0.5 s.
+17. [ ] ModMenuBE: five toggles appear under "Projectile Trajectory"; editing a toggle saves to config and applies within ~0.5 s.
 18. [ ] ETA badges: aimed preview teal `X.XXs` below-right of crosshair; thrown pearls show amber countdown rows (max 4) that decrease smoothly; `pearlTime=false` hides both; two-decimal format and 99.99s cap confirmed.
 19. [ ] Bow: holding without drawing hides; drawing shows growing arc; full draw hits highlighted face; release/switch hides; short draw vs full draw and water effect documented.
 19b. [ ] Trident: holding a trident shows the arc and hit-face highlight; moving the mouse keeps the blue hit-face marker visible (no flicker on 20 Hz ticks); switching slots hides it.

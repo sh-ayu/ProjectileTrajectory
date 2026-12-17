@@ -118,7 +118,12 @@ std::shared_ptr<PearlMod::Preview const> PearlMod::predict(::LocalPlayer *player
             }
         }
         float const snapshotAlpha = frame.setupAlpha;
-        pearl::Vec3 launchStart = start;
+        // Ender pearls have no anchor/offset in ender_pearl.json, so the
+        // schema default anchor=origin (player feet) applies. Arrow/trident
+        // use anchor=eye_height plus their (0, -0.1, 0) offset.
+        pearl::Vec3 const tickLaunchAnchor =
+            kind == pearl::ProjectileKind::Pearl ? tickPos : start;
+        pearl::Vec3 launchStart = tickLaunchAnchor;
         pearl::Vec3 launchDir = fwd;
         bool previewActive = false;
         if (renderAccepted) {
@@ -127,9 +132,13 @@ std::shared_ptr<PearlMod::Preview const> PearlMod::predict(::LocalPlayer *player
                 ::Vec3 ip = player->getInterpolatedPosition(snapshotAlpha);
                 pearl::Vec3 vIv{iv.x, iv.y, iv.z};
                 pearl::Vec3 vIp{ip.x, ip.y, ip.z};
-                pearl::Vec3 vEye, vDir;
-                if (pearl::selectPreviewLaunch(snapshotAlpha, start, fwd, tickPos, vIp, vIv, vEye, vDir)) {
-                    launchStart = vEye;
+                pearl::Vec3 vAnchor, vDir;
+                // Passing tickPos as both tickEye and tickPos yields a zero
+                // eye offset for the pearl anchor, so the interpolated start
+                // is the interpolated feet position itself.
+                if (pearl::selectPreviewLaunch(snapshotAlpha, tickLaunchAnchor, fwd, tickPos, vIp, vIv,
+                                               vAnchor, vDir)) {
+                    launchStart = vAnchor;
                     launchDir = vDir;
                     previewActive = true;
                 }
@@ -210,7 +219,11 @@ std::shared_ptr<PearlMod::Preview const> PearlMod::predict(::LocalPlayer *player
         };
         pearl::Vec3 simDir = launchDir; // actual simulated direction (tier 2 may adopt rendered aim)
         pearl::Vec3 launchOrigin = withLaunchOffset(launchStart);
-        if (renderAccepted) {
+        // First-person render-camera origin correction applies to eye-anchored
+        // projectiles (arrow/trident). A pearl starts at the feet, which are
+        // deliberately not projected onto the camera ray: doing so would put
+        // the ~1.62-block eye offset back into the trajectory.
+        if (renderAccepted && kind != pearl::ProjectileKind::Pearl) {
             pearl::Vec3 tierOrigin{}, tierDir{};
             bool aligned = false;
             if (previewActive && pearl::selectFirstPersonPreviewOrigin(launchStart, launchDir, frame.pos,
@@ -278,6 +291,7 @@ std::shared_ptr<PearlMod::Preview const> PearlMod::predict(::LocalPlayer *player
         auto result = std::make_shared<Preview>();
         result->eye = start;
         result->forward = fwd;
+        result->anchor = tickPos;
         result->simStart = launchOrigin;
         result->simDir = simDir;
         result->kind = kind;

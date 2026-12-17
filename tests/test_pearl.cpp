@@ -939,6 +939,24 @@ void testSelectPreviewLaunch() {
         !pearl::selectPreviewLaunch(0.5f, tickEye, tickDir, tickPos, interpPos, {0.0, 0.0, 1.0}, outStart, outDir),
         "preview: opposing interpolated direction rejected (never a freecam flip)"
     );
+    // Pearl origin anchor: callers pass tickPos as both tick anchor and tick
+    // position, so the interpolated start stays at the interpolated feet
+    // position without adding the ~1.62-block eye offset.
+    check(
+        pearl::selectPreviewLaunch(0.5f, tickPos, tickDir, tickPos, interpPos, interpDir, outStart, outDir),
+        "preview: pearl feet-anchor interpolation accepted"
+    );
+    check(
+        near(outStart.x, interpPos.x, 1e-9) && near(outStart.y, interpPos.y, 1e-9)
+            && near(outStart.z, interpPos.z, 1e-9),
+        "preview: pearl feet anchor adds no eye offset"
+    );
+    check(
+        pearl::simulateAimPreview(pearl::ProjectileKind::Pearl, 0, tickPos, tickDir, 4).points.size() >= 2
+            && near(pearl::simulateAimPreview(pearl::ProjectileKind::Pearl, 0, tickPos, tickDir, 4).points[0].y,
+                    tickPos.y, 1e-9),
+        "preview: live pearl re-aim starts at the supplied feet anchor"
+    );
 }
 
 void testFirstPersonPreviewOrigin() {

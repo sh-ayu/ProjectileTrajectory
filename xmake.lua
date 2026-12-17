@@ -10,9 +10,9 @@ option("with_mod")
 option_end()
 
 option("shape_fit")
-    set_default(false)
+    set_default(true)
     set_showmenu(true)
-    set_description("Compile in the partial-block hit-face shape query (not game-validated; keep off for release)")
+    set_description("Compile in the partial-block hit-face shape query (enabled by default; pass --shape_fit=n to use full-cell faces)")
 option_end()
 
 if has_config("with_mod") then
