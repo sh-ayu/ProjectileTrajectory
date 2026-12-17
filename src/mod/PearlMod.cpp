@@ -1002,26 +1002,8 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         // In third person the camera can orbit independently of the player's
         // view vector, so only a first-person render ray may re-aim the path.
         pearl::Vec3 const renderDir = firstPerson ? frame.forward.normalized() : preview->simDir.normalized();
-        pearl::Vec3 renderAnchorBase = firstPerson ? frame.pos : preview->eye;
-        if (showPearl) {
-            // Pearls spawn from anchor=origin (feet). In first person shift the
-            // render camera by the tick-state eye-to-feet offset to recover the
-            // corresponding render-space feet; third person uses the tick feet.
-            if (firstPerson) {
-                pearl::Vec3 const eyeOffset{
-                    preview->eye.x - preview->anchor.x,
-                    preview->eye.y - preview->anchor.y,
-                    preview->eye.z - preview->anchor.z,
-                };
-                renderAnchorBase = pearl::Vec3{
-                    frame.pos.x - eyeOffset.x,
-                    frame.pos.y - eyeOffset.y,
-                    frame.pos.z - eyeOffset.z,
-                };
-            } else {
-                renderAnchorBase = preview->anchor;
-            }
-        }
+        bool const straight = showPearl && firstPerson;
+        pearl::Vec3 const renderAnchorBase = firstPerson ? frame.pos : (showPearl ? preview->anchor : preview->eye);
         // Arrow and trident launches carry the projectile offset (0, -0.1, 0);
         // compare against that same expected launch point so an intentional
         // spawn offset does not look like a misaligned first-person camera.
@@ -1035,7 +1017,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         );
         pearl::SimResult liveSim;
         pearl::SimResult const* simPtr = &preview->sim;
-        if (!tickPathAligned) {
+        if (!tickPathAligned && !(straight && preview->sim.hit)) {
             int cap = 0;
             if (preview->sim.hit && std::isfinite(preview->sim.hitTicks) && preview->sim.hitTicks > 0.0) {
                 cap = std::max(1, static_cast<int>(std::ceil(preview->sim.hitTicks)));
@@ -1081,16 +1063,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         // logic is untouched (showMarker as simulated). renderAccepted is
         // cleared so the diagnostic below logs the frame actually used
         // (proj=fallback/rejected).
-        std::vector<pearl::Vec3> displayPoints;
-        bool const alignLine = showPearl && firstPerson;
-        auto prepareLine = [&] {
-            if (alignLine) {
-                displayPoints = pathSim.points;
-                pearl::alignPearlLine(displayPoints, frame.pos, frame.forward);
-            }
-        };
-        prepareLine();
-        auto const& linePoints = alignLine ? displayPoints : pathSim.points;
+        auto const& linePoints = pathSim.points;
         std::vector<pearl::IndexRun> pathRuns = pearl::visiblePathRuns(
             linePoints.data(), linePoints.size(), 1, frame.pos, frame.right,
             frame.up, frame.forward, frame.fovYDeg, frame.aspect, sw, sh
@@ -1098,14 +1071,14 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         if (renderAccepted && pathRuns.empty()) {
             frame          = pearl::makeFallbackFrame(legacyPos, legacyFwd, effectiveFov);
             renderAccepted = false;
-            prepareLine();
             pathRuns       = pearl::visiblePathRuns(
                 linePoints.data(), linePoints.size(), 1, frame.pos, frame.right,
                 frame.up, frame.forward, frame.fovYDeg, frame.aspect, sw, sh
             );
         }
 
-        ::mce::Color const lineColor(0, 0, 0); // black, see kLineAlpha
+        ::mce::Color const lineColor = straight ? ::mce::Color(245, 248, 255) : ::mce::Color(0, 0, 0);
+        float const lineAlpha = straight ? 0.78f : kLineAlpha;
         ::mce::Color const boxFillColor(64, 150, 255);
         // Edge: a touch lighter than the fill on dark terrain, but saturated
         // enough to stay distinct from snow, sand and quartz.
@@ -1281,44 +1254,53 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
                 }
             }
 
-            // b) Path line: project the visible runs (eye origin skipped by
-            // the runs themselves), emitting segments ONLY between adjacent
-            // sim indices inside one run. A leading behind-camera or shallow
-            // near-plane prefix is skipped without switching frames; a
-            // mid-path gap ends its run and the next visible run resumes
-            // after it — never reordered, never bridged, later visible path
-            // never erased. Rasterises with a depth-tapered width.
-            std::vector<LinePt> line;
-            line.reserve(linePoints.size());
             std::vector<Seg> pathSegs;
-            pathSegs.reserve(linePoints.size());
-            for (pearl::IndexRun const& run : pathRuns) {
-                size_t const base = line.size();
-                for (size_t i = run.begin; i < run.end; ++i) {
-                    pearl::ScreenPoint sp = pearl::projectPointWithBasis(
-                        linePoints[i],
-                        frame.pos,
-                        frame.right,
-                        frame.up,
-                        frame.forward,
-                        frame.fovYDeg,
-                        frame.aspect,
-                        sw,
-                        sh
+            if (straight) {
+                // One screen-space segment. Use the same hit as the blue marker,
+                // even when the camera has turned since the last game tick.
+                if (showMarker || !pathRuns.empty()) {
+                    auto const& target = showMarker ? markerSim.hitPos : linePoints[pathRuns.front().end - 1];
+                    auto const tip = pearl::projectPointWithBasis(
+                        target, frame.pos, frame.right, frame.up, frame.forward,
+                        frame.fovYDeg, frame.aspect, sw, sh
                     );
-                    if (sp.behind) continue; // cannot happen (runs are visible); never mirror
-                    line.push_back({sp.x, sp.y, pearl::dot(linePoints[i] - frame.pos, f)});
+                    if (!tip.behind) pathSegs.push_back(pearloverlay::pearlGuide(sw, sh, tip.x, tip.y));
                 }
-                for (size_t k = base + 1; k < line.size(); ++k) {
-                    LinePt const& a = line[k - 1];
-                    LinePt const& b = line[k];
-                    pathSegs.push_back({a.x, a.y, halfForDepth(a.depth), b.x, b.y, halfForDepth(b.depth)});
+            } else {
+                // b) Path line: project the visible runs (eye origin skipped by
+                // the runs themselves), emitting segments ONLY between adjacent
+                // sim indices inside one run. A leading behind-camera or shallow
+                // near-plane prefix is skipped without switching frames; a
+                // mid-path gap ends its run and the next visible run resumes
+                // after it — never reordered, never bridged, later visible path
+                // never erased. Rasterises with a depth-tapered width.
+                std::vector<LinePt> line;
+                line.reserve(linePoints.size());
+                pathSegs.reserve(linePoints.size());
+                for (pearl::IndexRun const& run : pathRuns) {
+                    size_t const base = line.size();
+                    for (size_t i = run.begin; i < run.end; ++i) {
+                        pearl::ScreenPoint sp = pearl::projectPointWithBasis(
+                            linePoints[i],
+                            frame.pos,
+                            frame.right,
+                            frame.up,
+                            frame.forward,
+                            frame.fovYDeg,
+                            frame.aspect,
+                            sw,
+                            sh
+                        );
+                        if (sp.behind) continue; // cannot happen (runs are visible); never mirror
+                        line.push_back({sp.x, sp.y, pearl::dot(linePoints[i] - frame.pos, f)});
+                    }
+                    for (size_t k = base + 1; k < line.size(); ++k) {
+                        LinePt const& a = line[k - 1];
+                        LinePt const& b = line[k];
+                        pathSegs.push_back({a.x, a.y, halfForDepth(a.depth), b.x, b.y, halfForDepth(b.depth)});
+                    }
                 }
             }
-            // Keep the projected points unchanged. Pulling just the first
-            // few points toward the reticle can create a bend in screen space.
-            // (pathSegs was emitted per visible run above, adjacent indices
-            // only, so gaps are never bridged.)
             std::vector<Rect> lineRects;
             pearloverlay::rasterSegments(pathSegs, sw, sh, kPathBudget, true, lineRects);
 
@@ -1356,7 +1338,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
                         pearlbpl::bplPushRect(
                             batch, r.x0 + fx, r.y0 + fy, r.x1 + fx, r.y1 + fy,
                             pearlbpl::bplPackRgba(
-                                lineColor.r, lineColor.g, lineColor.b, kLineAlpha
+                                lineColor.r, lineColor.g, lineColor.b, lineAlpha
                             )
                         );
                     for (Rect const& r : faceEdges)
@@ -1391,7 +1373,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
             };
             if (!bplTook) {
                 for (Rect const& r : faceFill) draw(r, boxFillColor, kFaceFillAlpha);
-                for (Rect const& r : lineRects) draw(r, lineColor, kLineAlpha);
+                for (Rect const& r : lineRects) draw(r, lineColor, lineAlpha);
                 for (Rect const& r : faceEdges) draw(r, boxEdgeColor, kFaceEdgeAlpha);
             }
             drew = !lineRects.empty() || !faceFill.empty() || !faceEdges.empty();

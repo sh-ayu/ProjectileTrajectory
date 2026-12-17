@@ -43,6 +43,10 @@ struct Seg {
     double ax, ay, aHalf, bx, by, bHalf;
 };
 
+inline Seg pearlGuide(double width, double height, double x, double y) noexcept {
+    return {width * 0.5, height * 0.5, 0.55, x, y, 0.55};
+}
+
 struct RasterStats {
     int segmentsIn      = 0; // segments offered
     int segmentsDrawn   = 0; // segments that survived guards and clipping

@@ -1295,19 +1295,12 @@ void testActivePearlTracker() {
 
 void testRenderAimContinuity() {
     {
-        pearl::Vec3 const camera{0.24, 1.62, -0.1};
-        auto forward = pearl::Vec3{0.6, 0.3, -0.8}.normalized();
-        auto sim = pearl::simulateAimPreview(pearl::ProjectileKind::Pearl, 0, {}, {0,0,-1}, 15);
-        auto line = sim.points;
-        check((line.at(1) - camera - forward * 1.5).length() > 1.0, "aim: reproduce offset");
-        pearl::alignPearlLine(line, camera, forward);
-        check((line[1] - camera - forward * 1.5).length() < 1e-9, "aim: moving camera crosshair");
-        check((line.back() - sim.points.back()).length() == 0 && (line.at(9) - sim.points.at(9)).length() == 0,
-              "aim: distant path and hit intact");
-        line.resize(2);
-        auto hit = line.back();
-        pearl::alignPearlLine(line, {}, {1,0,0});
-        check((line.back() - hit).length() == 0, "aim: immediate hit intact");
+        auto guide = pearloverlay::pearlGuide(801, 601, 388, 542);
+        check(guide.ax == 400.5 && guide.ay == 300.5, "guide: exact reticle on odd viewport");
+        check(guide.bx == 388 && guide.by == 542, "guide: exact projected hit");
+        check(guide.aHalf == guide.bHalf && guide.aHalf > 0, "guide: uniform width");
+        auto close = pearloverlay::pearlGuide(800, 600, 400, 301);
+        check(close.ax == 400 && close.ay == 300 && close.by == 301, "guide: immediate hit");
     }
     pearl::Vec3 const dir{0.0, 0.0, -1.0};
     pearl::Vec3 const eye{0.0, 2.0, 0.0};
