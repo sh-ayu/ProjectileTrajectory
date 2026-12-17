@@ -997,8 +997,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         // its direction can differ from the current render camera ray. When
         // the tick sim is no longer tightly aligned, rebuild the free-flight
         // path from the current camera frame so the line stays anchored to the
-        // crosshair; the collision marker/face is kept only while the tick
-        // prediction still agrees with the current aim.
+        // crosshair; the marker stays on the latest tick hit.
         bool const firstPerson = (frame.pos - preview->eye).length() <= 2.0;
         // In third person the camera can orbit independently of the player's
         // view vector, so only a first-person render ray may re-aim the path.
@@ -1082,15 +1081,26 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         // logic is untouched (showMarker as simulated). renderAccepted is
         // cleared so the diagnostic below logs the frame actually used
         // (proj=fallback/rejected).
+        std::vector<pearl::Vec3> displayPoints;
+        bool const alignLine = showPearl && firstPerson;
+        auto prepareLine = [&] {
+            if (alignLine) {
+                displayPoints = pathSim.points;
+                pearl::alignPearlLine(displayPoints, frame.pos, frame.forward);
+            }
+        };
+        prepareLine();
+        auto const& linePoints = alignLine ? displayPoints : pathSim.points;
         std::vector<pearl::IndexRun> pathRuns = pearl::visiblePathRuns(
-            pathSim.points.data(), pathSim.points.size(), 1, frame.pos, frame.right,
+            linePoints.data(), linePoints.size(), 1, frame.pos, frame.right,
             frame.up, frame.forward, frame.fovYDeg, frame.aspect, sw, sh
         );
         if (renderAccepted && pathRuns.empty()) {
             frame          = pearl::makeFallbackFrame(legacyPos, legacyFwd, effectiveFov);
             renderAccepted = false;
+            prepareLine();
             pathRuns       = pearl::visiblePathRuns(
-                pathSim.points.data(), pathSim.points.size(), 1, frame.pos, frame.right,
+                linePoints.data(), linePoints.size(), 1, frame.pos, frame.right,
                 frame.up, frame.forward, frame.fovYDeg, frame.aspect, sw, sh
             );
         }
@@ -1279,14 +1289,14 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
             // after it — never reordered, never bridged, later visible path
             // never erased. Rasterises with a depth-tapered width.
             std::vector<LinePt> line;
-            line.reserve(pathSim.points.size());
+            line.reserve(linePoints.size());
             std::vector<Seg> pathSegs;
-            pathSegs.reserve(pathSim.points.size());
+            pathSegs.reserve(linePoints.size());
             for (pearl::IndexRun const& run : pathRuns) {
                 size_t const base = line.size();
                 for (size_t i = run.begin; i < run.end; ++i) {
                     pearl::ScreenPoint sp = pearl::projectPointWithBasis(
-                        pathSim.points[i],
+                        linePoints[i],
                         frame.pos,
                         frame.right,
                         frame.up,
@@ -1297,7 +1307,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
                         sh
                     );
                     if (sp.behind) continue; // cannot happen (runs are visible); never mirror
-                    line.push_back({sp.x, sp.y, pearl::dot(pathSim.points[i] - frame.pos, f)});
+                    line.push_back({sp.x, sp.y, pearl::dot(linePoints[i] - frame.pos, f)});
                 }
                 for (size_t k = base + 1; k < line.size(); ++k) {
                     LinePt const& a = line[k - 1];
@@ -1420,7 +1430,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
                     self->getLogger().info(
                         "ProjectileTrajectory: qualified HUD emitted no rects ({} held, points={}, hit={}, marker={})",
                         showTrident ? "trident" : (isArrow ? "bow drawing" : "pearl"),
-                        pathSim.points.size(),
+                        linePoints.size(),
                         markerSim.hit ? 1 : 0,
                         showMarker ? 1 : 0
                     );

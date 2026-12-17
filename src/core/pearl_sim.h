@@ -457,6 +457,18 @@ inline constexpr double kRenderAimPathMinDot      = 0.99999; // ~0.26 degrees
 inline constexpr double kRenderAimPathMaxLateral  = 0.015;  // blocks
 inline constexpr double kRenderAimMarkerMinDot    = 0.995;  // ~5.7 degrees
 inline constexpr double kRenderAimMarkerMaxLateral = 0.25;  // blocks
+// Display only: point 1 is the first projected sample. Preserve the hit.
+inline void alignPearlLine(std::vector<Vec3>& line, Vec3 camera, Vec3 forward) {
+    if (line.size() < 3 || !(forward.length() > 0.0)) return;
+    Vec3 const delta = camera + forward.normalized() * (line[1] - line[0]).length() - line[1];
+    // Ease back onto the physical path over at most eight segments.
+    size_t const end = line.size() > 10 ? 9 : line.size() - 1;
+    for (size_t i = 1; i < end; ++i) {
+        double const t = static_cast<double>(i - 1) / static_cast<double>(end - 1);
+        line[i] += delta * ((1.0 - t) * (1.0 - t) * (1.0 + 2.0 * t));
+    }
+}
+
 bool renderAimAligned(
     Vec3   simStart,
     Vec3   simDir,
