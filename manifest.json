@@ -1,0 +1,8 @@
+{
+  "name": "ProjectileTrajectory",
+  "entry": "ProjectileTrajectory.dll",
+  "version": "1.0.0",
+  "type": "native",
+  "platform": "client",
+  "description": "Read-only HUD trajectory preview for ender pearls, bows, and tridents, with hit-face highlight and flight-time ETA badges."
+}

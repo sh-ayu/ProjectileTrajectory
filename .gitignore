@@ -1,0 +1,7 @@
+/.xmake/
+/build/
+/bin/
+/dist/
+/release/
+/android/.xmake/
+/android/build/

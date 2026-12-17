@@ -1,0 +1,69 @@
+{
+  "$schema": "https://raw.githubusercontent.com/AFAlimru/ModMenuBE/main/schema/modmenu.schema.json",
+  "authors": [
+    "sh-ayu"
+  ],
+  "license": "MIT",
+  "icon": "icon.png",
+  "badges": [
+    "client"
+  ],
+  "lip": "github.com/sh-ayu/ProjectileTrajectory",
+  "links": {
+    "source": "https://github.com/sh-ayu/ProjectileTrajectory"
+  },
+  "config": {
+    "files": [
+      {
+        "path": "config/config.json",
+        "listedOnly": true,
+        "restartRequired": false,
+        "sections": [
+          {
+            "title": {
+              "en_US": "Projectile Trajectory",
+              "ja_JP": "軌道プレビュー"
+            },
+            "options": [
+              {
+                "key": "enabled",
+                "label": {
+                  "en_US": "Enable trajectory overlay",
+                  "ja_JP": "軌道オーバーレイを有効にする"
+                }
+              },
+              {
+                "key": "pearl",
+                "label": {
+                  "en_US": "Ender pearl trajectory",
+                  "ja_JP": "エンダーパールの軌道"
+                }
+              },
+              {
+                "key": "pearlTime",
+                "label": {
+                  "en_US": "Ender pearl flight time",
+                  "ja_JP": "エンダーパールの飛行時間"
+                }
+              },
+              {
+                "key": "bow",
+                "label": {
+                  "en_US": "Bow trajectory",
+                  "ja_JP": "弓の軌道"
+                }
+              },
+              {
+                "key": "trident",
+                "label": {
+                  "en_US": "Trident trajectory",
+                  "ja_JP": "トライデントの軌道"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
