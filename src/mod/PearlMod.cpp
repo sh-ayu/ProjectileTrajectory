@@ -1002,7 +1002,6 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         // In third person the camera can orbit independently of the player's
         // view vector, so only a first-person render ray may re-aim the path.
         pearl::Vec3 const renderDir = firstPerson ? frame.forward.normalized() : preview->simDir.normalized();
-        bool const straight = showPearl && firstPerson;
         pearl::Vec3 const renderAnchorBase = firstPerson ? frame.pos : (showPearl ? preview->anchor : preview->eye);
         // Arrow and trident launches carry the projectile offset (0, -0.1, 0);
         // compare against that same expected launch point so an intentional
@@ -1017,7 +1016,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
         );
         pearl::SimResult liveSim;
         pearl::SimResult const* simPtr = &preview->sim;
-        if (!tickPathAligned && !(straight && preview->sim.hit)) {
+        if (!tickPathAligned && !(firstPerson && preview->sim.hit)) {
             int cap = 0;
             if (preview->sim.hit && std::isfinite(preview->sim.hitTicks) && preview->sim.hitTicks > 0.0) {
                 cap = std::max(1, static_cast<int>(std::ceil(preview->sim.hitTicks)));
@@ -1077,8 +1076,8 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
             );
         }
 
-        ::mce::Color const lineColor = straight ? ::mce::Color(245, 248, 255) : ::mce::Color(0, 0, 0);
-        float const lineAlpha = straight ? 0.78f : kLineAlpha;
+        ::mce::Color const lineColor = firstPerson ? ::mce::Color(245, 248, 255) : ::mce::Color(0, 0, 0);
+        float const lineAlpha = firstPerson ? 0.78f : kLineAlpha;
         ::mce::Color const boxFillColor(64, 150, 255);
         // Edge: a touch lighter than the fill on dark terrain, but saturated
         // enough to stay distinct from snow, sand and quartz.
@@ -1255,7 +1254,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
             }
 
             std::vector<Seg> pathSegs;
-            if (straight) {
+            if (firstPerson) {
                 // Only the marker follows lateral movement between game ticks.
                 if (showMarker || !pathRuns.empty()) {
                     auto const& target = showMarker ? markerSim.hitPos : linePoints[pathRuns.front().end - 1];
@@ -1263,7 +1262,7 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
                         target, frame.pos, frame.right, frame.up, frame.forward,
                         frame.fovYDeg, frame.aspect, sw, sh
                     );
-                    if (!tip.behind) pathSegs.push_back(pearloverlay::pearlGuide(sw, sh, tip.y));
+                    if (!tip.behind) pathSegs.push_back(pearloverlay::verticalGuide(sw, sh, tip.y));
                 }
             } else {
                 // b) Path line: project the visible runs (eye origin skipped by

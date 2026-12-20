@@ -43,7 +43,7 @@ struct Seg {
     double ax, ay, aHalf, bx, by, bHalf;
 };
 
-inline Seg pearlGuide(double width, double height, double y) noexcept {
+inline Seg verticalGuide(double width, double height, double y) noexcept {
     return {width * 0.5, height * 0.5, 0.55, width * 0.5, std::max(height * 0.5, y), 0.55};
 }
 

@@ -1295,12 +1295,12 @@ void testActivePearlTracker() {
 
 void testRenderAimContinuity() {
     {
-        auto guide = pearloverlay::pearlGuide(801, 601, 542);
+        auto guide = pearloverlay::verticalGuide(801, 601, 542);
         check(guide.ax == 400.5 && guide.ay == 300.5, "guide: exact reticle on odd viewport");
         check(guide.bx == guide.ax && guide.by == 542, "guide: vertical to hit height");
         check(guide.aHalf == guide.bHalf && guide.aHalf > 0, "guide: uniform width");
-        check(pearloverlay::pearlGuide(800, 600, 200).by == 300, "guide: never points upward");
-        auto close = pearloverlay::pearlGuide(800, 600, 301);
+        check(pearloverlay::verticalGuide(800, 600, 200).by == 300, "guide: never points upward");
+        auto close = pearloverlay::verticalGuide(800, 600, 301);
         check(close.ax == 400 && close.bx == 400 && close.ay == 300 && close.by == 301, "guide: immediate hit");
     }
     pearl::Vec3 const dir{0.0, 0.0, -1.0};
