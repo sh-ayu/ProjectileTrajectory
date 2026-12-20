@@ -1,12 +1,14 @@
 # Changelog
 
-## [1.0.0] - 2026-12-17
+## [1.0.0] - 2026-12-20
 
 First public release for Minecraft Bedrock 1.26.60.x and LeviLamina 26.60.14 on Windows x64.
 
 ### Added
 
-- Client-side read-only trajectory overlay for an ender pearl held in the main hand, with a translucent black arc and a blue hit-face highlight on the block face it will hit.
+- Pearls, bows and tridents share a vertical white guide in first person. Third person retains the curved path.
+
+- Client-side read-only trajectory overlay for an ender pearl held in the main hand, with a vertical white first-person guide and a blue hit-face highlight on the block face it will hit.
 - Bow/arrow trajectory preview while drawing a bow in the main hand, scaled by draw charge, with the same hit-face highlight.
 - Thrown-trident trajectory preview while holding a trident in the main hand (Bedrock `thrown_trident` values: power 4, gravity 0.10, drag 0.99, offset (0, -0.1, 0)), with the same hit-face highlight.
 - Pearl flight-time ETA badges (`pearlTime`): teal aimed preview ETA and up to 4 amber in-flight thrown-pearl countdowns below-right of the crosshair, continuing after switching hotbar slots.
@@ -20,7 +22,7 @@ First public release for Minecraft Bedrock 1.26.60.x and LeviLamina 26.60.14 on 
 
 ### Verification
 
-- `pearl_tests`: 368 passed / 0 failed.
+- `pearl_tests`: 373 passed / 0 failed.
 - `overlay_budget_tests`: 18 passed / 0 failed.
 - `settings_tests`: passed.
 - Windows package `ProjectileTrajectory-client-windows-x64.zip` verified by `scripts/verify-package.ps1`.

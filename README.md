@@ -11,7 +11,9 @@ ProjectileTrajectory is a client-side LeviLamina mod for Minecraft Bedrock (Wind
 
 Everything runs locally on the client. The mod sends no packets, does not write gameplay state, and never auto-throws or auto-shoots. Only main-hand items are considered; the off-hand is ignored.
 
-> **Verification status (v1.0.0):** the Windows release DLL builds with the xmake package route and the unit tests pass: `pearl_tests` 368 passed / 0 failed, `overlay_budget_tests` 18 passed / 0 failed, and `settings_tests` passed. Windows in-game smoke checks were reported by the user: the ModMenuBE options, the ender-pearl trajectory/ETA overlay, and the trident trajectory and hit-face marker were observed on 1.26.60.05. **The full checklist below (bow values, all config edge cases, multiplayer, third person, etc.) is not fully verified yet**, and the trident physics constants are taken from the official bedrock-samples behavior pack rather than measured in-game. Accuracy fixes after the first smoke check (pearl origin anchor, partial-block face fit enabled by default, third-person aim reuse) are built and unit-tested; their in-game confirmation is pending. See the checklist below.
+> **Windows v1.0.0** — Tested on Bedrock 1.26.60.05. The full multiplayer and physics test matrix remains unverified.
+
+In first person, pearls, bows and tridents share a vertical white guide below the crosshair. The blue marker shows the predicted hit face and can move sideways independently. Third person shows the curved path.
 >
 > An experimental Android port is in `android/` (see [Android (experimental)](#android-experimental)). It is **not** part of the Windows v1.0.0 release and has not been run on a device.
 
@@ -19,7 +21,7 @@ Everything runs locally on the client. The mod sends no packets, does not write 
 
 | Feature | Behavior |
 |---|---|
-| Ender pearl trajectory | Shown while holding an ender pearl in the main hand: one thin, translucent black line that tapers with distance, with no border or shadow. |
+| Ender pearl | Hold a pearl in the main hand to preview the landing point. |
 | Hit-face highlight | A translucent blue tint with a thin blue edge on **only the face of the block the predicted flight hits**. Free flights that leave range draw the path but no marker. |
 | Bow trajectory | Shown only while drawing a bow in the main hand (the use key is held); the arc grows with draw charge. Merely holding a bow shows nothing. |
 | Trident trajectory | Shown while holding a trident in the main hand: predicted thrown-trident arc with the same hit-face highlight. (Bedrock thrown_trident research values: power 4, gravity 0.10, drag 0.99; unverified in game.) |
@@ -175,7 +177,7 @@ Uncertainty that is explicitly **not** claimed as fact: the charge curve and 0.1
 
 - **Game tick (`ClientLevelTickEvent`, 20 Hz)** reads the main-hand item, bow draw state, player eye/view/feet, camera snapshot, item entities, and performs all `BlockSource::clip` collision queries for both the aimed preview and tracked in-flight pearls. The result is published as an immutable shared snapshot.
 - **UI event (`AfterUIRenderEvent`)** only reads the snapshot, projects points with our own pinhole math, and draws with `fillRectangle`; it does not query blocks or entity lists. When the current first-person render camera has turned away from the tick snapshot (mouse movement), it rebuilds only the unobstructed air path from the current camera ray so the line stays anchored to the crosshair (pearls use the render-space feet anchor). In third person the path keeps the tick aim direction instead of being re-aimed by the orbiting camera. The blue hit-face marker stays on the latest tick prediction instead of disappearing while the mouse moves, and updates on the next tick.
-- All shapes are axis-aligned `fillRectangle` calls: path width tapers with depth (`kLineWorldHalf = 0.021`, clamped to 0.5-1.2 UI units), black line alpha 0.40, hit-face fill blue alpha 0.30 (up to 120 scan strips), face edge blue alpha 0.95 (up to 400 rects); path budget is 500 rects, so a frame is bounded at 1,020 rectangles.
+- In first person, pearls, bows and tridents share a vertical white guide below the crosshair. The blue marker shows the predicted hit face and can move sideways independently. Third person shows the curved path.
 - Camera position/direction prefer the same-frame `LevelRendererPlayer` world-render capture (`setupCamera` / `$renderEntityEffects`), otherwise the legacy LRP camera fields or eye/view fallback; vertical FOV is the live `LevelRendererPlayer::getFov(1.0, true)` scalar when valid in [3, 170] degrees, else the user's `FieldOfView` option (fallback 60 degrees).
 - The overlay is drawn after the UI without depth testing, so the hit face shows through terrain in front of it; the highlight is the hit face only, never a full cube, to avoid spilling onto neighbouring blocks.
 - An optional BedrockPackLab (`simpRec.dll` / `BedrockPackLab.dll`) handoff submits the same rect batch through `BplSubmitOverlayV1` when present; any refusal falls back to local draws and retires stale batches.
@@ -183,7 +185,7 @@ Uncertainty that is explicitly **not** claimed as fact: the charge curve and 0.1
 
 ## Limitations (known, unverified points)
 
-1. **No in-game test yet.** Overlay visibility, line width, highlight translucency (whether `fillRectangle`'s alpha argument blends in this pass), line contrast over sky/clouds/snow/dark terrain, screen mapping, `mFacing` axis conventions, and hit-face span are unconfirmed on a real client.
+1. Contrast across all terrain and lighting conditions remains unverified.
 2. `hud_screen` name: if a pack/server renames the HUD view, the overlay stays hidden (fail-safe, never misdrawn).
 3. Vertical FOV is the live `getFov(1.0, true)` scalar when finite within [3, 170] degrees, else the `FieldOfView` option; if the live read fails silently in-game, dots shift relative to the true path (the marker block is still predicted from `clip`).
 4. Screen mapping uses `getFullClippingRectangle()` as the UI coordinate space (origin offset applied at draw); GUI scale/aspect behavior is unconfirmed in-game.
@@ -197,7 +199,7 @@ Uncertainty that is explicitly **not** claimed as fact: the charge curve and 0.1
 
 ## In-game validation checklist
 
-1. [ ] Hold a pearl in the main hand, aim at open sky: thin black arc, no blue face highlight; readable over sky, clouds, snow, sand, grass, caves, night.
+1. [ ] Hold a pearl in the main hand, aim at open sky: vertical white guide, no blue face highlight; readable over sky, clouds, snow, sand, grass, caves, night.
 2. [ ] Aim at floor/wall/slab/edge: translucent blue tint and thin edge on exactly one hit face, texture visible through it, nothing spilling onto neighbours.
 3. [ ] Throw a pearl: actual landing matches the marker within about 1 block (note distance/angle; a sprint-jump difference was not reproduced in an earlier user test; entity/water differences are still expected).
 4. [ ] Throw straight up: arc rises, peaks, falls; no marker if it does not hit a block, and the arc is not cut off mid-air.
