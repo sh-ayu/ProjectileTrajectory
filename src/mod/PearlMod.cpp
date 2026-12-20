@@ -1256,15 +1256,14 @@ std::optional<double> PearlMod::renderTrajectory(ll::event::render::AfterUIRende
 
             std::vector<Seg> pathSegs;
             if (straight) {
-                // One screen-space segment. Use the same hit as the blue marker,
-                // even when the camera has turned since the last game tick.
+                // Only the marker follows lateral movement between game ticks.
                 if (showMarker || !pathRuns.empty()) {
                     auto const& target = showMarker ? markerSim.hitPos : linePoints[pathRuns.front().end - 1];
                     auto const tip = pearl::projectPointWithBasis(
                         target, frame.pos, frame.right, frame.up, frame.forward,
                         frame.fovYDeg, frame.aspect, sw, sh
                     );
-                    if (!tip.behind) pathSegs.push_back(pearloverlay::pearlGuide(sw, sh, tip.x, tip.y));
+                    if (!tip.behind) pathSegs.push_back(pearloverlay::pearlGuide(sw, sh, tip.y));
                 }
             } else {
                 // b) Path line: project the visible runs (eye origin skipped by
